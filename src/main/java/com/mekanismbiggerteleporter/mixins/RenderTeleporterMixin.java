@@ -1,14 +1,18 @@
 package com.mekanismbiggerteleporter.mixins;
 
 import com.mekanismbiggerteleporter.util.BiggerTeleporterUtil;
+import com.mekanismbiggerteleporter.util.Frame;
+import com.mekanismbiggerteleporter.util.TeleporterFrame;
 import com.mojang.blaze3d.vertex.PoseStack;
 import mekanism.client.render.MekanismRenderer;
 import mekanism.client.render.RenderResizableCuboid;
+import mekanism.client.render.tileentity.MekanismTileEntityRenderer;
 import mekanism.client.render.tileentity.RenderTeleporter;
 import mekanism.common.tile.TileEntityTeleporter;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,12 +21,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 
 @Mixin(value = RenderTeleporter.class, remap = false)
-public class RenderTeleporterMixin {
+public abstract class RenderTeleporterMixin extends MekanismTileEntityRenderer<TileEntityTeleporter> {
+    protected RenderTeleporterMixin(BlockEntityRendererProvider.Context context) {
+        super(context);
+    }
+
     @Unique
     private static final Map<String, MekanismRenderer.Model3D> extendedModelCache = new HashMap<>();
 
@@ -32,8 +39,10 @@ public class RenderTeleporterMixin {
                                       net.minecraft.util.profiling.ProfilerFiller profiler,
                                       CallbackInfo ci) {
         try {
-            int width = BiggerTeleporterUtil.getFrameWidth(tile);
-            int height = BiggerTeleporterUtil.getFrameHeight(tile);
+            Direction direction = tile.frameDirection();
+            Frame frame = ((TeleporterFrame) tile).mbt$getFrame();
+            int width = frame.width();
+            int height = frame.height();
 
             // Mekanism Default
             if (width == 3 && height == 4) {
@@ -41,8 +50,8 @@ public class RenderTeleporterMixin {
             }
 
             MekanismRenderer.Model3D model = getExtendedOverlayModel(
-                    tile.frameDirection(),
-                    tile.frameRotated(),
+                    direction,
+                    frame.rotated(),
                     width,
                     height
             );
@@ -77,10 +86,10 @@ public class RenderTeleporterMixin {
 
         if (model == null) {
             model = new MekanismRenderer.Model3D().setTexture(MekanismRenderer.teleporterPortal);
-            Direction.Axis renderAxis = direction.getAxis().isHorizontal() ? Direction.Axis.Y : rotated ? Direction.Axis.X : Direction.Axis.Z;
+            Direction.Axis renderAxis = BiggerTeleporterUtil.portalNormal(direction, rotated).getAxis();
 
             for (Direction side : Direction.values()) {
-                model.setSideRender(direction, side.getAxis() == renderAxis);
+                model.setSideRender(side, side.getAxis() == renderAxis);
             }
 
             // Frame dimensions
@@ -130,17 +139,6 @@ public class RenderTeleporterMixin {
         } else {
             setter1.set(0.46F, 0.54F);
             setter2.set(widthMin, widthMax);
-        }
-    }
-
-    @Unique
-    private net.minecraft.client.Camera getCamera() {
-        try {
-            Field field = RenderTeleporter.class.getSuperclass().getDeclaredField("camera");
-            field.setAccessible(true);
-            return (net.minecraft.client.Camera) field.get(this);
-        } catch (Exception e) {
-            return net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera();
         }
     }
 

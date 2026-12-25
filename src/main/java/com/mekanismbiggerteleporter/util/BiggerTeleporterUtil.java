@@ -4,49 +4,24 @@ import mekanism.api.Coord4D;
 import mekanism.common.content.teleporter.TeleporterFrequency;
 import mekanism.common.lib.frequency.FrequencyType;
 import mekanism.common.tile.TileEntityTeleporter;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.GlobalPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
-
-import java.lang.reflect.Field;
 
 public class BiggerTeleporterUtil {
 
     public static final int MAX_PARTICLES_TOTAL = 8192;
     public static final int MAX_PARTICLES_PER_BLOCK = 30;
 
-    /**
-     * Gets the cached frame width from the TileEntityTeleporter through reflection.
-     *
-     * @param tile The teleporter tile entity
-     * @return The frame width, or 3 (default) if unable to retrieve
-     */
-    public static int getFrameWidth(TileEntityTeleporter tile) {
-        try {
-            Field field = tile.getClass().getDeclaredField("cachedFrameWidth");
-            field.setAccessible(true);
-            int width = field.getInt(tile);
-            return width > 0 ? width : 3;
-        } catch (Exception e) {
-            return 3; // Default Mekanism size
-        }
+    public static Direction widthDirection(Direction direction, boolean rotated) {
+        if (rotated) return direction.getAxis() == Direction.Axis.Z ? Direction.EAST : Direction.SOUTH;
+        return direction.getAxis() == Direction.Axis.Y ? Direction.EAST : Direction.UP;
     }
 
-    /**
-     * Gets the cached frame height from the TileEntityTeleporter through reflection.
-     *
-     * @param tile The teleporter tile entity
-     * @return The frame height, or 4 (default) if unable to retrieve
-     */
-    public static int getFrameHeight(TileEntityTeleporter tile) {
-        try {
-            Field field = tile.getClass().getDeclaredField("cachedFrameHeight");
-            field.setAccessible(true);
-            int height = field.getInt(tile);
-            return height > 0 ? height : 4;
-        } catch (Exception e) {
-            return 4; // Default Mekanism size
-        }
+    public static Direction portalNormal(Direction direction, boolean rotated) {
+        Direction width = widthDirection(direction, rotated);
+        if (direction.getAxis().isHorizontal() && width.getAxis().isHorizontal()) return Direction.UP;
+        return direction.getAxis() == Direction.Axis.X || width.getAxis() == Direction.Axis.X
+                ? Direction.NORTH : Direction.WEST;
     }
 
     public static double calculateTeleportersDistance(TileEntityTeleporter tile) {
@@ -80,7 +55,6 @@ public class BiggerTeleporterUtil {
 
         return Math.max(Math.max(sizeX * sizeY, sizeX * sizeZ), sizeY * sizeZ);
     }
-
 
     public static int getParticlesCount(TileEntityTeleporter tile, AABB box) {
         int portalArea = calculatePortalArea(box);
