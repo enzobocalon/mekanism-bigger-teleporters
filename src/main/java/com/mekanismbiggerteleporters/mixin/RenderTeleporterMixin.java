@@ -1,34 +1,39 @@
 package com.mekanismbiggerteleporters.mixin;
 
+import com.mekanismbiggerteleporters.util.BiggerTeleporterUtil;
+import com.mekanismbiggerteleporters.util.Frame;
+import com.mekanismbiggerteleporters.util.TeleporterFrame;
 import com.mojang.blaze3d.vertex.PoseStack;
 import mekanism.api.annotations.NothingNullByDefault;
-import mekanism.client.render.MekanismRenderer;
 import mekanism.client.render.MekanismRenderer.Model3D;
+import mekanism.client.render.MekanismRenderer;
 import mekanism.client.render.RenderResizableCuboid.FaceDisplay;
+import mekanism.client.render.tileentity.MekanismTileEntityRenderer;
 import mekanism.client.render.tileentity.RenderTeleporter;
 import mekanism.common.tile.TileEntityTeleporter;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.Sheets;
-import net.minecraft.core.Direction;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.Direction.AxisDirection;
+import net.minecraft.core.Direction;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import com.mekanismbiggerteleporters.util.BiggerTeleporterUtil;
 
-import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 
 @Mixin(value = RenderTeleporter.class, remap = false)
 @NothingNullByDefault
-public class RenderTeleporterMixin {
+public abstract class RenderTeleporterMixin extends MekanismTileEntityRenderer<TileEntityTeleporter> {
+    protected RenderTeleporterMixin(BlockEntityRendererProvider.Context context) {
+        super(context);
+    }
 
     @Unique
     private static final Map<String, Model3D> extendedModelCache = new HashMap<>();
@@ -39,18 +44,19 @@ public class RenderTeleporterMixin {
                                       net.minecraft.util.profiling.ProfilerFiller profiler,
                                       CallbackInfo ci) {
         try {
-            int width = BiggerTeleporterUtil.getFrameWidth(tile);
-            int height = BiggerTeleporterUtil.getFrameHeight(tile);
+            Direction direction = tile.frameDirection();
+            Frame frame = ((TeleporterFrame) tile).mbt$getFrame();
+            int width = frame.width();
+            int height = frame.height();
 
             // Mekanism Default
             if (width == 3 && height == 4) {
                 return;
             }
 
-
             Model3D model = getExtendedOverlayModel(
-                    tile.frameDirection(),
-                    tile.frameRotated(),
+                    direction,
+                    frame.rotated(),
                     width,
                     height
             );
@@ -85,10 +91,10 @@ public class RenderTeleporterMixin {
 
         if (model == null) {
             model = new Model3D().setTexture(MekanismRenderer.teleporterPortal);
-            Axis renderAxis = direction.getAxis().isHorizontal() ? Axis.Y : rotated ? Axis.X : Axis.Z;
+            Axis renderAxis = BiggerTeleporterUtil.portalNormal(direction, rotated).getAxis();
 
             for (Direction side : Direction.values()) {
-                model.setSideRender(direction, side.getAxis() == renderAxis);
+                model.setSideRender(side, side.getAxis() == renderAxis);
             }
 
             // Frame dimensions
@@ -138,18 +144,6 @@ public class RenderTeleporterMixin {
         } else {
             setter1.set(0.46F, 0.54F);
             setter2.set(widthMin, widthMax);
-        }
-    }
-
-
-    @Unique
-    private net.minecraft.client.Camera getCamera() {
-        try {
-            Field field = RenderTeleporter.class.getSuperclass().getDeclaredField("camera");
-            field.setAccessible(true);
-            return (net.minecraft.client.Camera) field.get(this);
-        } catch (Exception e) {
-            return net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera();
         }
     }
 
