@@ -4,6 +4,7 @@ import com.mekanismbiggerteleporter.util.BiggerTeleporterUtil;
 import com.mekanismbiggerteleporter.util.Frame;
 import com.mekanismbiggerteleporter.util.TeleporterFrame;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.logging.LogUtils;
 import mekanism.client.render.MekanismRenderer;
 import mekanism.client.render.RenderResizableCuboid;
 import mekanism.client.render.tileentity.MekanismTileEntityRenderer;
@@ -32,6 +33,9 @@ public abstract class RenderTeleporterMixin extends MekanismTileEntityRenderer<T
 
     @Unique
     private static final Map<String, MekanismRenderer.Model3D> extendedModelCache = new HashMap<>();
+
+    @Unique
+    private static boolean mbt$reportedRenderFailure;
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void renderExtendedPortal(TileEntityTeleporter tile, float partialTick, PoseStack matrix,
@@ -69,8 +73,12 @@ public abstract class RenderTeleporterMixin extends MekanismTileEntityRenderer<T
             );
 
             ci.cancel();
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (RuntimeException e) {
+            // Leave rendering to Mekanism and report only once per resource reload.
+            if (!mbt$reportedRenderFailure) {
+                mbt$reportedRenderFailure = true;
+                LogUtils.getLogger().warn("Failed to render extended portal at {}", tile.getBlockPos(), e);
+            }
         }
     }
 
@@ -145,5 +153,6 @@ public abstract class RenderTeleporterMixin extends MekanismTileEntityRenderer<T
     @Inject(method = "resetCachedModels", at = @At("RETURN"))
     private static void clearExtendedCache(CallbackInfo ci) {
         extendedModelCache.clear();
+        mbt$reportedRenderFailure = false;
     }
 }

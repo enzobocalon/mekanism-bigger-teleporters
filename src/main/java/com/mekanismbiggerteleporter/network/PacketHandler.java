@@ -11,7 +11,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import java.util.Optional;
 
 public class PacketHandler {
-    private static final String PROTOCOL_VERSION = "1";
+    private static final String PROTOCOL_VERSION = "2";
     private static final ResourceLocation CHANNEL_NAME = MekanismBiggerTeleporter.makeId("main");
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             CHANNEL_NAME,
