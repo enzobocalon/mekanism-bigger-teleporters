@@ -178,7 +178,7 @@ jobs:
           curseforge-token: ${{ inputs.destination != 'modrinth' && secrets.CURSEFORGE_TOKEN || '' }}
           curseforge-dependencies: |
             268560(required)
-          modrinth-id: ${{ inputs.destination != 'curseforge' && 'Abn52Ied' || '' }}
+          modrinth-id: ${{ inputs.destination != 'curseforge' && 'MdZrR0vN' || '' }}
           modrinth-token: ${{ inputs.destination != 'curseforge' && secrets.MODRINTH_TOKEN || '' }}
           modrinth-dependencies: |
             Ce6I4WUE(required)
