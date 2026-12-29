@@ -8,7 +8,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public class PacketHandler {
 
-    private static final String PROTOCOL = "1";
+    private static final String PROTOCOL_VERSION = "2";
 
     private PacketHandler() {}
 
@@ -17,7 +17,7 @@ public class PacketHandler {
     }
 
     public static void handlePacketRegistration(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("1");
+        PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
 
         registrar.playToClient(
                 PacketPortalAreaFX.TYPE,

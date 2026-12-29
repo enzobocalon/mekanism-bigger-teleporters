@@ -1,0 +1,187 @@
+name: Release
+run-name: "Mekanism Bigger Teleporters · MC ${{ inputs.minecraft }} · ${{ inputs.destination }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      minecraft:
+        description: Minecraft version
+        type: choice
+        required: true
+        options:
+          - '1.21.1'
+          - '1.20.1'
+          - '26.4.1'
+      destination:
+        description: Destination (build = artifact only, no publishing)
+        type: choice
+        default: build
+        required: true
+        options:
+          - build
+          - curseforge
+          - modrinth
+          - both
+      version:
+        description: Mod version (leave blank to use gradle.properties)
+        type: string
+      channel:
+        description: Release type
+        type: choice
+        options: [release, beta, alpha]
+        default: release
+      github_release:
+        description: Also create a GitHub release when publishing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.minecraft }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.meta.outputs.commit }}
+      version: ${{ steps.meta.outputs.version }}
+      loader: ${{ steps.target.outputs.loader }}
+      jar_name: ${{ steps.jar.outputs.filename }}
+    steps:
+      - name: Select source branch
+        id: target
+        env:
+          MC: ${{ inputs.minecraft }}
+        run: |
+          case "$MC" in
+            1.21.1) branch=1.21.1; java=21; loader=neoforge ;;
+            1.20.1) branch=1.20.1; java=17; loader=forge ;;
+            26.4.1) branch=26.4; java=25; loader=neoforge ;;
+            *) exit 1 ;;
+          esac
+          printf 'branch=%s\njava=%s\nloader=%s\n' "$branch" "$java" "$loader" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/${{ steps.target.outputs.branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check version and source
+        id: meta
+        env:
+          MC: ${{ inputs.minecraft }}
+          VERSION: ${{ inputs.version }}
+          DEST: ${{ inputs.destination }}
+        run: |
+          case "$DEST" in
+            build|curseforge|modrinth|both) ;;
+            *) echo "::error::Unsupported destination"; exit 1 ;;
+          esac
+          test "$(sed -n 's/^minecraft_version=//p' gradle.properties | tr -d '\r')" = "$MC"
+          if [[ -z "$VERSION" ]]; then
+            VERSION=$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '\r')
+          fi
+          [[ "$VERSION" =~ ^[0-9][0-9A-Za-z.+_-]{0,63}$ && "$VERSION" != *..* && "$VERSION" != *. ]]
+          if [[ "$DEST" != build ]]; then
+            if ! grep -q '[^[:space:]]' RELEASE_NOTES.md; then
+              echo "::error::Fill in RELEASE_NOTES.md on the selected Minecraft branch before publishing."
+              exit 1
+            fi
+            if git show-ref --verify --quiet "refs/tags/mc$MC-v$VERSION"; then
+              echo "::error::Tag mc$MC-v$VERSION already exists"
+              exit 1
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Save release notes from the selected branch
+        if: inputs.destination != 'build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: notes-${{ inputs.minecraft }}
+          path: RELEASE_NOTES.md
+          if-no-files-found: error
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.target.outputs.java }}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and test
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          chmod +x gradlew
+          ./gradlew build "-Pmod_version=$VERSION"
+      - name: Select one distributable JAR
+        id: jar
+        shell: python
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          import os, pathlib, zipfile, tomllib
+          jars = [p for p in pathlib.Path("build/libs").glob("*.jar")
+                  if not p.stem.endswith(("-sources", "-javadoc", "-dev", "-slim"))]
+          if len(jars) != 1:
+              raise SystemExit(f"Expected one distributable JAR, found {jars}")
+          with zipfile.ZipFile(jars[0]) as jar:
+              path = "META-INF/${{ steps.target.outputs.loader == 'forge' && 'mods' || 'neoforge.mods' }}.toml"
+              mod = tomllib.loads(jar.read(path).decode())["mods"][0]
+              if mod["version"] != os.environ["VERSION"]:
+                  raise SystemExit(f"Unexpected version in JAR: {mod['version']}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"path={jars[0]}", file=out)
+              print(f"filename={jars[0].name}", file=out)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jar-${{ inputs.minecraft }}
+          path: ${{ steps.jar.outputs.path }}
+          if-no-files-found: error
+
+  publish:
+    if: inputs.destination != 'build'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: jar-${{ inputs.minecraft }}
+          path: release
+      - name: Download release notes
+        uses: actions/download-artifact@v4
+        with:
+          name: notes-${{ inputs.minecraft }}
+          path: release
+      - name: Verify credentials
+        env:
+          DEST: ${{ inputs.destination }}
+          CF: ${{ inputs.destination != 'modrinth' && secrets.CURSEFORGE_TOKEN || '' }}
+          MR: ${{ inputs.destination != 'curseforge' && secrets.MODRINTH_TOKEN || '' }}
+        run: |
+          [[ "$DEST" == modrinth || -n "$CF" ]] || { echo "::error::Missing CURSEFORGE_TOKEN"; exit 1; }
+          [[ "$DEST" == curseforge || -n "$MR" ]] || { echo "::error::Missing MODRINTH_TOKEN"; exit 1; }
+      - uses: Kira-NT/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2
+        with:
+          files: release/*.jar
+          curseforge-name: ${{ needs.build.outputs.jar_name }}
+          name: "Mekanism Bigger Teleporters ${{ needs.build.outputs.version }} (MC ${{ inputs.minecraft }})"
+          version: mc${{ inputs.minecraft }}-v${{ needs.build.outputs.version }}
+          version-type: ${{ inputs.channel }}
+          changelog-file: release/RELEASE_NOTES.md
+          loaders: ${{ needs.build.outputs.loader }}
+          game-versions: ${{ inputs.minecraft }}
+          retry-attempts: 1
+          curseforge-id: ${{ inputs.destination != 'modrinth' && '1380513' || '' }}
+          curseforge-token: ${{ inputs.destination != 'modrinth' && secrets.CURSEFORGE_TOKEN || '' }}
+          curseforge-dependencies: |
+            268560(required)
+          modrinth-id: ${{ inputs.destination != 'curseforge' && 'Abn52Ied' || '' }}
+          modrinth-token: ${{ inputs.destination != 'curseforge' && secrets.MODRINTH_TOKEN || '' }}
+          modrinth-dependencies: |
+            Ce6I4WUE(required)
+          github-token: ${{ inputs.github_release && secrets.GITHUB_TOKEN || '' }}
+          github-tag: mc${{ inputs.minecraft }}-v${{ needs.build.outputs.version }}
+          github-commitish: ${{ needs.build.outputs.commit }}
