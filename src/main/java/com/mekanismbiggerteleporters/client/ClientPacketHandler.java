@@ -1,7 +1,7 @@
 package com.mekanismbiggerteleporters.client;
 
 import com.mekanismbiggerteleporters.network.PacketPortalAreaFX;
-import net.minecraft.client.Minecraft;
+
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.level.Level;
@@ -10,25 +10,8 @@ public final class ClientPacketHandler {
 
     private ClientPacketHandler() {}
 
-    public static void handlePortalAreaFx(PacketPortalAreaFX msg) {
-        Level world = Minecraft.getInstance().level;
-        if (world == null) {
-            return;
-        }
-
-        int xRange = msg.maxPos().getX() - msg.minPos().getX();
-        int yRange = msg.maxPos().getY() - msg.minPos().getY();
-        int zRange = msg.maxPos().getZ() - msg.minPos().getZ();
-
-        Direction.Axis depthAxis;
-        if (xRange <= yRange && xRange <= zRange) {
-            depthAxis = Direction.Axis.X;
-        } else if (yRange <= xRange && yRange <= zRange) {
-            depthAxis = Direction.Axis.Y;
-        } else {
-            depthAxis = Direction.Axis.Z;
-        }
-
+    public static void handlePortalAreaFx(PacketPortalAreaFX msg, Level world) {
+        Direction.Axis depthAxis = msg.portalDirection().getAxis();
         if (depthAxis == Direction.Axis.Z) {
             int fixedZ = msg.minPos().getZ();
             for (int x = msg.minPos().getX(); x < msg.maxPos().getX(); x++) {
@@ -56,10 +39,10 @@ public final class ClientPacketHandler {
     private static void spawnParticlesAt(PacketPortalAreaFX msg, Level world, double centerX, double centerY,
                                          double centerZ, Direction.Axis depthAxis) {
         for (int i = 0; i < msg.particlesPerBlock(); i++) {
-            if (world.random.nextDouble() < 0.5) {
-                double offsetX = world.random.nextDouble() * 1.5 - 0.25;
-                double offsetY = world.random.nextDouble() * 1.5 - 0.25;
-                double offsetZ = world.random.nextDouble() * 1.5 - 0.25;
+            if (world.getRandom().nextDouble() < 0.5) {
+                double offsetX = world.getRandom().nextDouble() * 1.5 - 0.75;
+                double offsetY = world.getRandom().nextDouble() * 1.5 - 0.75;
+                double offsetZ = world.getRandom().nextDouble() * 1.5 - 0.75;
 
                 if (depthAxis == Direction.Axis.X) {
                     offsetX *= 0.5;
@@ -69,9 +52,9 @@ public final class ClientPacketHandler {
                     offsetZ *= 0.5;
                 }
 
-                double velocityX = (world.random.nextDouble() - 0.5) * 0.05;
-                double velocityY = (world.random.nextDouble() - 0.5) * 0.05;
-                double velocityZ = (world.random.nextDouble() - 0.5) * 0.05;
+                double velocityX = (world.getRandom().nextDouble() - 0.5) * 0.05;
+                double velocityY = (world.getRandom().nextDouble() - 0.5) * 0.05;
+                double velocityZ = (world.getRandom().nextDouble() - 0.5) * 0.05;
                 world.addParticle(
                         ParticleTypes.PORTAL,
                         centerX + offsetX,
@@ -85,3 +68,5 @@ public final class ClientPacketHandler {
         }
     }
 }
+
+

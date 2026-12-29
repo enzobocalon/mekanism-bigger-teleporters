@@ -1,19 +1,20 @@
 package com.mekanismbiggerteleporters.network;
 
+import com.mekanismbiggerteleporters.client.ClientPacketHandler;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
 public record PacketPortalAreaFX(BlockPos minPos, BlockPos maxPos, int particlesPerBlock, Direction portalDirection) implements CustomPacketPayload {
 
     public static final CustomPacketPayload.Type<PacketPortalAreaFX> TYPE =
-            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath("mekanismbiggerteleporters", "portal_area_fx"));
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath("mekanismbiggerteleporter", "portal_area_fx"));
 
     public static final StreamCodec<ByteBuf, PacketPortalAreaFX> STREAM_CODEC =
             StreamCodec.composite(
@@ -31,6 +32,6 @@ public record PacketPortalAreaFX(BlockPos minPos, BlockPos maxPos, int particles
     }
 
     public void handle(IPayloadContext context) {
-        ClientPacketDispatcher.handlePortalAreaFx(this);
+        ClientPacketHandler.handlePortalAreaFx(this, context.player().level());
     }
 }
